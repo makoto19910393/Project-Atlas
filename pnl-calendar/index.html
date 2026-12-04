@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>損益カレンダー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a trader's ledger — plain, exact, quick to read at a glance.
+   IDEA: a printed wall calendar where each day is inked with the day's result.
+   PICTURE: the month grid itself, each cell tinted by gain (teal) or loss (claret).
+   COLOUR and TYPE: newspaper pink ground, ink, teal up, claret down; Libre Franklin + Noto Sans JP.
+   LAYOUT: month title and total on top, calendar as the picture, then month stats, year bars, MT4 import. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffe3dc,#1c1512);--card:light-dark(#fff4f0,#271d19);--ink:light-dark(#1a1817,#f3e9e4);
+--mute:light-dark(#6b5a53,#b5a39b);--line:light-dark(#efc9bf,#3b2d27);
+--up:light-dark(#0d7680,#3cb7c2);--dn:light-dark(#990f3d,#e3577f);--we:light-dark(#f7d6cd,#211814)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(4vw,14px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:22px;margin:0 0 12px;font-weight:800}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 24px;margin-bottom:18px}
+.nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+button,.btn{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-width:56px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+.tot{font-size:clamp(34px,6vw,52px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lbl{color:var(--mute);font-size:14px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) minmax(0,.95fr);gap:4px}
+.wh{font-size:13px;color:var(--mute);text-align:center;padding:4px 0}
+.d{position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:right;padding:6px 8px;min-height:92px;border-radius:6px;border:1px solid var(--line);
+background:var(--card);font-variant-numeric:tabular-nums;--a:0}
+.d.out{background:transparent;border-color:transparent}
+.d.we{background:var(--we)}
+.d.p{background:color-mix(in srgb,var(--up) calc(var(--a)*100%),var(--card))}
+.d.n{background:color-mix(in srgb,var(--dn) calc(var(--a)*100%),var(--card))}
+.d.today{outline:2px solid var(--ink);outline-offset:-2px}
+.dn0{text-align:left;font-size:13px;color:var(--mute);font-weight:500}
+.pv{font-weight:800;font-size:17px;margin-top:auto;white-space:nowrap}
+.tn{font-size:12px;color:var(--mute);white-space:nowrap}
+.d.p .tn,.d.n .tn,.d.p .dn0,.d.n .dn0{color:var(--ink);opacity:.75}
+.memo{position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--ink);opacity:.6}
+.wk{display:flex;flex-direction:column;justify-content:center;text-align:right;padding:6px 8px;border-left:3px solid var(--line);font-variant-numeric:tabular-nums}
+.wk b{font-size:15px;white-space:nowrap}
+.short{display:none}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:18px}
+.stats div{background:var(--card);padding:12px 14px}
+.stats b{display:block;font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.yr{display:grid;gap:6px}
+.yr button{display:grid;grid-template-columns:3.2em minmax(0,1fr) 7.5em;align-items:center;gap:10px;border:0;background:none;padding:0 4px;min-height:34px;text-align:left}
+.yr button.cur{background:var(--card);outline:1px solid var(--line)}
+.bar{position:relative;height:14px}
+.bar::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--mute)}
+.bar i{position:absolute;top:0;bottom:0;border-radius:2px}
+.yr .v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+.drop{border:2px dashed var(--line);border-radius:8px;padding:18px;text-align:center;background:var(--card)}
+.drop.on{border-color:var(--up)}
+ol{padding-left:1.3em;margin:0 0 14px}ol li{margin-bottom:4px}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+#msg:empty{display:none}#msg{margin:0 0 12px;padding:10px 14px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:14px}
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+.ov.show{display:flex}
+.pane{background:var(--bg);color:var(--ink);border-radius:12px;padding:20px;width:min(420px,100%);max-height:100%;overflow:auto;box-shadow:0 12px 40px rgb(0 0 0/.3)}
+.pane h3{margin:0 0 14px;font-size:22px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input,textarea{font:inherit;font-size:16px;width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+textarea{min-height:80px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.row .sp{flex:1}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:10px;display:none;align-items:center;gap:10px;z-index:10;max-width:calc(100% - 24px)}
+#toast.show{display:flex}#toast span{white-space:nowrap}#toast button{white-space:nowrap}#toast button{background:transparent;color:var(--bg);border-color:transparent;font-weight:700}
+@media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.full{display:none}.short{display:inline}.d{min-height:66px;padding:4px 4px}.pv{font-size:12px;letter-spacing:-.02em}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats b{font-size:17px}.top>div:last-child>.lbl{text-align:left!important}.tn{display:none}.dn0{font-size:12px}.cal{gap:2px}.wk{padding:4px 3px;border-left-width:2px}.wk b{font-size:12px}.wk .lbl{font-size:11px}}
+@media(prefers-reduced-motion:no-preference){.d.p,.d.n{transition:background .3s}}
+</style>
+</head>
+<body>
+<main class="band">
+  <div class="top">
+    <div>
+      <div class="lbl">損益カレンダー</div>
+      <h1 id="title">—</h1>
+    </div>
+    <div>
+      <div class="lbl" style="text-align:right">月間損益</div>
+      <div class="tot" id="tot">0</div>
+    </div>
+  </div>
+  <div class="top" style="align-items:center">
+    <div class="nav">
+      <button id="prev" aria-label="前の月">‹ 前月</button>
+      <button id="today">今月</button>
+      <button id="next" aria-label="次の月">次月 ›</button>
+    </div>
+    <div class="nav">
+      <div class="seg" role="group" aria-label="通貨">
+        <button data-c="JPY">円</button><button data-c="USD">ドル</button>
+      </div>
+      <button id="csv">CSVをコピー</button>
+    </div>
+  </div>
+  <p id="msg"></p>
+  <div class="cal" id="cal" aria-label="日別の損益"></div>
+  <p class="note">日付をタップすると損益・取引回数・メモを入力できます。土日は色を薄くしています。</p>
+  <div class="stats" id="stats"></div>
+</main>
+
+<section class="band cols">
+  <div>
+    <h2 id="yt">年間の推移</h2>
+    <div class="yr" id="yr"></div>
+  </div>
+  <div>
+    <h2>MT4から取り込む</h2>
+    <ol>
+      <li>PC版MT4の「ターミナル」→「口座履歴」タブを開く</li>
+      <li>右クリック →「期間のカスタム設定」で期間を選ぶ</li>
+      <li>もう一度右クリック →「詳細レポートを保存」</li>
+      <li>保存された .htm ファイルを下に入れる</li>
+    </ol>
+    <div class="drop" id="drop">
+      <p style="margin:0 0 10px">ここにファイルをドロップ</p>
+      <label class="btn" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)">ファイルを選ぶ<input type="file" id="file" accept=".htm,.html" hidden></label>
+    </div>
+    <p id="imp" class="note"></p>
+    <div class="row" id="impRow" hidden><button class="pri" id="impGo">取り込む</button><button id="impNo">やめる</button></div>
+    <p class="note">決済済みの取引だけを、決済日ごとに損益（手数料・スワップ込み）を合計して入れます。日付はMT4のサーバー時間です（HFMは日本時間の6〜7時間遅れ）。同じ日の損益と回数は上書きし、メモは残します。</p>
+  </div>
+</section>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="et">
+  <form class="pane" id="ef">
+    <h3 id="et">—</h3>
+    <div class="seg" role="group" aria-label="利益か損失か">
+      <button type="button" data-s="1">利益 ＋</button><button type="button" data-s="-1">損失 −</button>
+    </div>
+    <label for="ea">金額</label>
+    <input id="ea" inputmode="decimal" autocomplete="off" placeholder="例 12500">
+    <label for="en">取引回数</label>
+    <input id="en" inputmode="numeric" autocomplete="off" placeholder="例 3">
+    <label for="em">メモ</label>
+    <textarea id="em" maxlength="500" placeholder="エントリーの理由、反省点など"></textarea>
+    <div class="row">
+      <button type="submit" class="pri">保存</button>
+      <button type="button" id="ec">閉じる</button>
+      <span class="sp"></span>
+      <button type="button" id="ed">この日を消す</button>
+    </div>
+  </form>
+</div>
+<div id="toast"><span id="tt"></span><button id="tu">元に戻す</button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const now=new Date();
+let Y=now.getFullYear(),M=now.getMonth();
+let months={},cfg={cur:'JPY'},db=null,mode='loading',queue=Promise.resolve(),timer=null,undo=null,edit=null,sign=1,pending=null;
+const LS='pnl-calendar-v1';
+const ym=()=>Y+'-'+pad(M+1);
+
+function fmt(v,short){
+  const s=v>0?'+':v<0?'−':'';const a=Math.abs(v);
+  if(cfg.cur==='JPY'){
+    if(short&&a>=10000)return s+(a/10000).toFixed(a>=100000?0:1)+'万';
+    if(short&&a>=1000)return s+(a/1000).toFixed(1)+'千';
+    return s+Math.round(a).toLocaleString('ja-JP')+(short?'':'円');
+  }
+  if(short&&a>=1000)return s+'$'+(a/1000).toFixed(1)+'k';
+  return s+'$'+a.toLocaleString('en-US',{minimumFractionDigits:short?0:2,maximumFractionDigits:short?0:2});
+}
+const cls=v=>v>0?'up':v<0?'dn':'';
+function clean(days){
+  const o={};
+  if(!days||typeof days!=='object')return o;
+  for(const k of Object.keys(days)){
+    const d=days[k];
+    if(!/^\d{2}$/.test(k)||!d||typeof d!=='object')continue;
+    const p=Number(d.p);if(!isFinite(p))continue;
+    o[k]={p:Math.round(p*100)/100,n:Math.max(0,parseInt(d.n)||0),m:typeof d.m==='string'?d.m.slice(0,500):''};
+  }
+  return o;
+}
+function msg(t){$('#msg').textContent=t}
+
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({months,cfg}))}catch(e){}}
+function loadLocal(){try{const j=JSON.parse(localStorage.getItem(LS)||'{}');for(const k in j.months||{})if(/^\d{4}-\d{2}$/.test(k))months[k]=clean(j.months[k]);if(j.cfg&&j.cfg.cur==='USD')cfg.cur='USD'}catch(e){}}
+
+function saveMonth(k){
+  if(!db){saveLocal();return Promise.resolve()}
+  const days=months[k]||{};
+  queue=queue.then(()=>Object.keys(days).length?db.doc('pnl/'+k).set({days}):db.doc('pnl/'+k).delete())
+    .catch(e=>{msg('保存できませんでした（'+((e&&e.code)||'error')+'）。時間をおいてもう一度保存してください。')});
+  return queue;
+}
+function saveCfg(){
+  if(!db){saveLocal();return}
+  queue=queue.then(()=>db.doc('pnl/settings').set({cur:cfg.cur})).catch(()=>{});
+}
+
+function render(){
+  const k=ym(),days=months[k]||{};
+  $('#title').textContent=Y+'年'+(M+1)+'月';
+  document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===cfg.cur));
+  const first=new Date(Y,M,1),off=(first.getDay()+6)%7,dim=new Date(Y,M+1,0).getDate();
+  const vals=Object.values(days).map(d=>Math.abs(d.p));const mx=Math.max(1,...vals);
+  let h=['月','火','水','木','金','土','日','週計'].map(w=>'<div class="wh">'+w+'</div>').join('');
+  let day=1-off;
+  while(day<=dim){
+    let wsum=0,wany=false;
+    for(let i=0;i<7;i++,day++){
+      if(day<1||day>dim){h+='<div class="d out"></div>';continue}
+      const id=pad(day),d=days[id],we=i>4;
+      const isT=Y===now.getFullYear()&&M===now.getMonth()&&day===now.getDate();
+      let c='d'+(we?' we':'')+(isT?' today':''),st='',inner='';
+      if(d){
+        wsum+=d.p;wany=true;
+        if(d.p)c+=d.p>0?' p':' n';
+        st=' style="--a:'+(0.12+0.38*Math.abs(d.p)/mx).toFixed(3)+'"';
+        inner='<span class="pv"><span class="full">'+fmt(d.p)+'</span><span class="short">'+fmt(d.p,1)+'</span></span>'+
+          (d.n?'<span class="tn">'+d.n+'回</span>':'')+(d.m?'<i class="memo" title="メモあり"></i>':'');
+      }
+      h+='<button class="'+c+'" data-d="'+id+'"'+st+' aria-label="'+(M+1)+'月'+day+'日'+(d?' '+fmt(d.p):' 未入力')+'"><span class="dn0">'+day+'</span>'+inner+'</button>';
+    }
+    h+='<div class="wk">'+(wany?'<b class="'+cls(wsum)+'"><span class="full">'+fmt(wsum)+'</span><span class="short">'+fmt(wsum,1)+'</span></b>':'<span class="lbl">—</span>')+'</div>';
+  }
+  $('#cal').innerHTML=h;
+
+  const list=Object.entries(days);
+  const tot=list.reduce((s,[,d])=>s+d.p,0);
+  const t=$('#tot');t.textContent=fmt(tot);t.className='tot '+cls(tot);
+  const win=list.filter(([,d])=>d.p>0).length,loss=list.filter(([,d])=>d.p<0).length;
+  const trades=list.reduce((s,[,d])=>s+d.n,0);
+  const best=list.reduce((b,e)=>!b||e[1].p>b[1].p?e:b,null),worst=list.reduce((b,e)=>!b||e[1].p<b[1].p?e:b,null);
+  const st=[
+    ['勝ち日 / 負け日',win+'日 / '+loss+'日',''],
+    ['日別勝率',win+loss?Math.round(win/(win+loss)*100)+'%':'—',''],
+    ['取引回数',trades+'回',''],
+    ['1日あたり平均',list.length?fmt(tot/list.length):'—',cls(tot)],
+    ['一番よかった日',best&&best[1].p>0?(+best[0])+'日 '+fmt(best[1].p):'—','up'],
+    ['一番悪かった日',worst&&worst[1].p<0?(+worst[0])+'日 '+fmt(worst[1].p):'—','dn']
+  ];
+  $('#stats').innerHTML=st.map(([l,v,c])=>'<div><span class="lbl">'+l+'</span><b class="'+c+'">'+esc(v)+'</b></div>').join('');
+
+  const ms=[];for(let i=0;i<12;i++){const d=months[Y+'-'+pad(i+1)]||{};ms.push(Object.values(d).reduce((s,x)=>s+x.p,0))}
+  const ymx=Math.max(1,...ms.map(Math.abs)),ytot=ms.reduce((a,b)=>a+b,0);
+  $('#yt').innerHTML=Y+'年の推移 <span class="'+cls(ytot)+'" style="font-size:17px;white-space:nowrap">合計 '+esc(fmt(ytot))+'</span>';
+  $('#yr').innerHTML=ms.map((v,i)=>{
+    const w=(Math.abs(v)/ymx*50).toFixed(2);
+    const bar=v?'<i style="background:var(--'+(v>0?'up':'dn')+');'+(v>0?'left:50%':'right:50%')+';width:'+w+'%"></i>':'';
+    return '<button data-m="'+i+'" class="'+(i===M?'cur':'')+'"><span>'+(i+1)+'月</span><span class="bar">'+bar+'</span><span class="v '+cls(v)+'">'+(v?fmt(v):'—')+'</span></button>';
+  }).join('');
+}
+
+function go(dm){M+=dm;if(M<0){M=11;Y--}if(M>11){M=0;Y++}render()}
+$('#prev').onclick=()=>go(-1);$('#next').onclick=()=>go(1);
+$('#today').onclick=()=>{Y=now.getFullYear();M=now.getMonth();render()};
+$('#yr').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b){M=+b.dataset.m;render()}});
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{cfg.cur=b.dataset.c;saveCfg();render()});
+document.addEventListener('keydown',e=>{
+  if($('#ov').classList.contains('show')){if(e.key==='Escape')close();return}
+  if(e.target.matches('input,textarea'))return;
+  if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1);
+});
+
+function setSign(s){sign=s;document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.s===s))}
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>setSign(+b.dataset.s));
+$('#cal').addEventListener('click',e=>{
+  const b=e.target.closest('[data-d]');if(!b)return;
+  edit={k:ym(),d:b.dataset.d};
+  const d=(months[edit.k]||{})[edit.d];
+  $('#et').textContent=Y+'年'+(M+1)+'月'+(+edit.d)+'日';
+  setSign(d&&d.p<0?-1:1);
+  $('#ea').value=d?Math.abs(d.p):'';$('#en').value=d&&d.n?d.n:'';$('#em').value=d?d.m:'';
+  $('#ed').hidden=!d;
+  $('#ov').classList.add('show');setTimeout(()=>$('#ea').focus(),30);
+});
+function close(){$('#ov').classList.remove('show');edit=null}
+$('#ec').onclick=close;
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')close()});
+
+function remember(k,label){undo={k,prev:JSON.parse(JSON.stringify(months[k]||{}))};toast(label)}
+function toast(t){$('#tt').textContent=t;$('#toast').classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>$('#toast').classList.remove('show'),6000)}
+$('#tu').onclick=()=>{if(!undo)return;months[undo.k]=undo.prev;saveMonth(undo.k);undo=null;$('#toast').classList.remove('show');render()};
+
+$('#ef').addEventListener('submit',e=>{
+  e.preventDefault();if(!edit)return;
+  const raw=$('#ea').value.replace(/[,\s円$¥]/g,'').replace(/[０-９．]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/^[-−]/,'');
+  const a=raw===''?0:Number(raw);
+  if(!isFinite(a)){$('#ea').focus();$('#ea').setCustomValidity('数字で入力してください');$('#ea').reportValidity();return}
+  $('#ea').setCustomValidity('');
+  const n=Math.max(0,parseInt($('#en').value.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)))||0);
+  remember(edit.k,(+edit.d)+'日を保存しました');
+  (months[edit.k]=months[edit.k]||{})[edit.d]={p:Math.round(sign*a*100)/100,n,m:$('#em').value.slice(0,500)};
+  saveMonth(edit.k);close();render();
+});
+$('#ed').onclick=()=>{
+  if(!edit)return;remember(edit.k,(+edit.d)+'日を消しました');
+  delete (months[edit.k]||{})[edit.d];saveMonth(edit.k);close();render();
+};
+
+$('#csv').onclick=async()=>{
+  const days=months[ym()]||{};
+  const rows=['日付,損益,取引回数,メモ'].concat(Object.keys(days).sort().map(d=>{const x=days[d];return Y+'-'+pad(M+1)+'-'+d+','+x.p+','+x.n+',"'+x.m.replace(/"/g,'""').replace(/\n/g,' ')+'"'}));
+  try{await navigator.clipboard.writeText(rows.join('\n'));toast('CSVをコピーしました')}catch(e){toast('コピーできませんでした')}
+};
+
+/* MT4 detailed report import */
+function decode(buf){
+  const u=new Uint8Array(buf);
+  if(u[0]===0xFF&&u[1]===0xFE)return new TextDecoder('utf-16le').decode(buf);
+  if(u[0]===0xFE&&u[1]===0xFF)return new TextDecoder('utf-16be').decode(buf);
+  const t=new TextDecoder('utf-8').decode(buf);
+  if(t.includes(String.fromCharCode(0xFFFD))){try{return new TextDecoder('shift_jis').decode(buf)}catch(e){}}
+  return t;
+}
+const num=s=>{const v=parseFloat(String(s).replace(/[\s ,]/g,''));return isFinite(v)?v:0};
+function parse(html){
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  const out={};let count=0;
+  for(const tr of doc.querySelectorAll('tr')){
+    const c=[...tr.cells].map(td=>td.textContent.trim());
+    if(c.length<14||!/^(buy|sell)$/i.test(c[2]))continue;
+    const m=/^(\d{4})\.(\d{2})\.(\d{2})/.exec(c[8]);if(!m)continue;
+    const L=c.length,p=num(c[L-4])+num(c[L-3])+num(c[L-2])+num(c[L-1]);
+    const k=m[1]+'-'+m[2],d=m[3];
+    const o=(out[k]=out[k]||{});o[d]=o[d]||{p:0,n:0};o[d].p+=p;o[d].n++;count++;
+  }
+  return {out,count};
+}
+async function load(f){
+  if(!f)return;
+  try{
+    const r=parse(decode(await f.arrayBuffer()));
+    if(!r.count){$('#imp').textContent='決済済みの取引が見つかりませんでした。MT4の「詳細レポートを保存」で作ったファイルか確かめてください。';$('#impRow').hidden=true;return}
+    pending=r.out;
+    const ds=Object.entries(r.out).flatMap(([k,v])=>Object.keys(v).map(d=>k+'-'+d)).sort();
+    const tot=Object.values(r.out).flatMap(v=>Object.values(v)).reduce((s,x)=>s+x.p,0);
+    $('#imp').textContent=r.count+'件の取引、'+ds.length+'日分（'+ds[0]+' 〜 '+ds[ds.length-1]+'）、合計 '+fmt(tot)+' が見つかりました。';
+    $('#impRow').hidden=false;
+  }catch(e){$('#imp').textContent='ファイルを読めませんでした。'}
+}
+$('#file').onchange=e=>load(e.target.files[0]);
+const dr=$('#drop');
+dr.addEventListener('dragover',e=>{e.preventDefault();dr.classList.add('on')});
+dr.addEventListener('dragleave',()=>dr.classList.remove('on'));
+dr.addEventListener('drop',e=>{e.preventDefault();dr.classList.remove('on');load(e.dataTransfer.files[0])});
+$('#impNo').onclick=()=>{pending=null;$('#impRow').hidden=true;$('#imp').textContent='';$('#file').value=''};
+$('#impGo').onclick=async()=>{
+  if(!pending)return;
+  const keys=Object.keys(pending).sort();
+  for(const k of keys){
+    const m=(months[k]=months[k]||{});
+    for(const d in pending[k]){m[d]={p:Math.round(pending[k][d].p*100)/100,n:pending[k][d].n,m:(m[d]&&m[d].m)||''}}
+    saveMonth(k);
+  }
+  const last=keys[keys.length-1];Y=+last.slice(0,4);M=+last.slice(5)-1;
+  pending=null;$('#impRow').hidden=true;$('#file').value='';
+  $('#imp').textContent='取り込みました。';render();
+};
+
+render();
+(async()=>{
+  try{db=typeof claude!=='undefined'?await claude.use('db'):null}catch(e){db=null}
+  if(!db){mode='local';loadLocal();msg('この表示ではクラウド保存につながっていないため、このブラウザの中だけに保存します。');render();return}
+  timer=setTimeout(()=>{if(mode==='loading')msg('保存データにまだつながりません。少し待つと表示されます。')},10000);
+  db.collection('pnl').onSnapshot(snap=>{
+    const m={};
+    for(const d of snap.docs){
+      const v=d.data()||{};
+      if(d.id==='settings'){cfg.cur=v.cur==='USD'?'USD':'JPY';continue}
+      if(/^\d{4}-\d{2}$/.test(d.id))m[d.id]=clean(v.days);
+    }
+    months=m;
+    if(!snap.metadata.fromCache&&mode==='loading'){clearTimeout(timer);mode='db';msg('')}
+    render();
+  },e=>{clearTimeout(timer);msg('保存データを読み込めませんでした（'+e.code+'）。ページを開き直してください。')});
+})();
+}
+</script>
+</body>
+</html>
